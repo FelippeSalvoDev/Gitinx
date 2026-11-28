@@ -2,7 +2,9 @@ name: Validação
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -36,6 +38,13 @@ jobs:
         run: dotnet test Gitinx.slnx -c Release --no-build --logger trx --results-directory TestResults
       - name: Publicar executável independente
         run: dotnet publish Gitinx.Cli -c Release -p:PublishProfile=Standalone -r ${{ matrix.rid }}
+      - name: Executar testes com o executável publicado
+        shell: pwsh
+        run: |
+          $fileName = if ($IsWindows) { 'gnx.exe' } else { 'gnx' }
+          $env:GNX_TEST_EXECUTABLE = Join-Path $env:GITHUB_WORKSPACE "artifacts/publish/${{ matrix.rid }}/$fileName"
+          dotnet test Gitinx.slnx -c Release --no-build --logger trx --results-directory TestResults/standalone
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verificar comando instalado fora da raiz do projeto
         shell: pwsh
         run: |
@@ -51,6 +60,11 @@ jobs:
         run: |
           docker run --rm --network none -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble /app/gnx --help
           docker run --rm --network none -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble /app/gnx --version
+          docker run --rm --network none -e GNX_CONFIG_DIR=/tmp/gitinx-config -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble sh -ec '
+            /app/gnx add pessoal --name "Autor de Teste" --email "autor@example.com"
+            /app/gnx list
+            /app/gnx remove pessoal
+          '
       - name: Compactar executável
         shell: pwsh
         run: |
@@ -71,4 +85,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: testes-${{ matrix.os }}
-          path: TestResults/*.trx
+          path: TestResults/**/*.trx
