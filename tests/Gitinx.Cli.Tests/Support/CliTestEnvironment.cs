@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Gitinx.Cli.Git;
 
 namespace Gitinx.Cli.Tests.Support;
 
@@ -9,6 +10,32 @@ internal sealed class CliTestEnvironment : IDisposable
     public string ProfileFilePath => Path.Combine(ConfigDirectory, "profiles.json");
     public string WorkingDirectory => Path.Combine(RootDirectory, "working directory");
     public string OtherWorkingDirectory => Path.Combine(RootDirectory, "other directory");
+    public string GlobalGitConfigPath => Path.Combine(RootDirectory, "global.gitconfig");
+
+    public IReadOnlyDictionary<string, string?> GitEnvironment => new Dictionary<string, string?>
+    {
+        ["HOME"] = RootDirectory,
+        ["USERPROFILE"] = RootDirectory,
+        ["XDG_CONFIG_HOME"] = Path.Combine(RootDirectory, "xdg"),
+        ["GIT_CONFIG_GLOBAL"] = GlobalGitConfigPath,
+        ["GIT_CONFIG_SYSTEM"] = Path.Combine(RootDirectory, "system.gitconfig"),
+        ["GIT_CONFIG_NOSYSTEM"] = "1",
+        ["GIT_CONFIG_COUNT"] = "0",
+        ["GIT_CONFIG_PARAMETERS"] = null,
+        ["GIT_CONFIG"] = null,
+        ["GIT_DIR"] = null,
+        ["GIT_COMMON_DIR"] = null,
+        ["GIT_WORK_TREE"] = null,
+        ["GIT_INDEX_FILE"] = null,
+        ["GIT_OBJECT_DIRECTORY"] = null,
+        ["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = null,
+        ["GIT_CEILING_DIRECTORIES"] = RootDirectory,
+        ["GIT_AUTHOR_NAME"] = null,
+        ["GIT_AUTHOR_EMAIL"] = null,
+        ["GIT_COMMITTER_NAME"] = null,
+        ["GIT_COMMITTER_EMAIL"] = null,
+        ["EMAIL"] = null,
+    };
 
     public CliTestEnvironment()
     {
@@ -30,6 +57,11 @@ internal sealed class CliTestEnvironment : IDisposable
             RedirectStandardError = true,
         };
         configuracaoProcesso.Environment["GNX_CONFIG_DIR"] = ConfigDirectory;
+        foreach (var variavel in GitEnvironment)
+        {
+            configuracaoProcesso.Environment[variavel.Key] = variavel.Value;
+        }
+
         if (variaveisAmbiente is not null)
         {
             foreach (var variavel in variaveisAmbiente)
@@ -65,6 +97,16 @@ internal sealed class CliTestEnvironment : IDisposable
         }
 
         return new CliResult(processo.ExitCode, await saida, await erro);
+    }
+
+    public GitCommandRunner CreateGitRunner(string? diretorioTrabalho = null)
+    {
+        return new GitCommandRunner(diretorioTrabalho ?? WorkingDirectory, GitEnvironment);
+    }
+
+    public GitCommandResult RunGit(params string[] argumentos)
+    {
+        return CreateGitRunner().Run(argumentos);
     }
 
     public void Dispose()
