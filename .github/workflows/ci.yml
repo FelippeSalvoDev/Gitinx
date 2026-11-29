@@ -45,11 +45,15 @@ jobs:
           $env:GNX_TEST_EXECUTABLE = Join-Path $env:GITHUB_WORKSPACE "artifacts/publish/${{ matrix.rid }}/$fileName"
           dotnet test Gitinx.slnx -c Release --no-build --logger trx --results-directory TestResults/standalone
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verificar comando instalado fora da raiz do projeto
+      - name: Verificar instalação e execução fora da raiz do projeto
         shell: pwsh
         run: |
           $publishDirectory = Join-Path $env:GITHUB_WORKSPACE 'artifacts/publish/${{ matrix.rid }}'
-          $env:PATH = "$publishDirectory$([IO.Path]::PathSeparator)$env:PATH"
+          $fileName = if ($IsWindows) { 'gnx.exe' } else { 'gnx' }
+          $installDirectory = Join-Path $env:RUNNER_TEMP 'gitinx-installed'
+          & (Join-Path $publishDirectory $fileName) install --directory $installDirectory --no-path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$installDirectory$([IO.Path]::PathSeparator)$env:PATH"
           Set-Location $env:RUNNER_TEMP
           gnx --help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -61,9 +65,10 @@ jobs:
           docker run --rm --network none -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble /app/gnx --help
           docker run --rm --network none -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble /app/gnx --version
           docker run --rm --network none -e GNX_CONFIG_DIR=/tmp/gitinx-config -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble sh -ec '
-            /app/gnx add pessoal --name "Autor de Teste" --email "autor@example.com"
-            /app/gnx list
-            /app/gnx remove pessoal
+            /app/gnx install --directory /tmp/gitinx-bin --no-path
+            /tmp/gitinx-bin/gnx add pessoal --name "Autor de Teste" --email "autor@example.com"
+            /tmp/gitinx-bin/gnx list
+            /tmp/gitinx-bin/gnx remove pessoal
           '
       - name: Compactar executável
         shell: pwsh
