@@ -19,6 +19,13 @@ public sealed class JsonProfileStore
         return Read().Profiles.OrderBy(perfil => perfil.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    public Profile Get(string nome)
+    {
+        string nomePerfil = Profile.ValidateName(nome);
+        return List().FirstOrDefault(perfil => string.Equals(perfil.Name, nomePerfil, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ProfileException($"O perfil '{nomePerfil}' não foi encontrado. Use 'gnx list' para ver os perfis cadastrados.");
+    }
+
     public Profile Add(string nome, string nomeAutor, string emailAutor)
     {
         Profile perfil = Profile.Create(nome, nomeAutor, emailAutor);

@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Gitinx.Cli.Commands;
+using Gitinx.Cli.Git;
 using Gitinx.Cli.Profiles;
 
 namespace Gitinx.Cli;
@@ -10,6 +11,7 @@ public static class CliApplication
     {
         RootCommand comandoRaiz = new("Gitinx: alterne a autoria dos commits do Git entre perfis nomeados.");
         ProfileCommands.Register(comandoRaiz, saida);
+        IdentityCommands.Register(comandoRaiz, saida, erro);
 
         try
         {
@@ -20,7 +22,7 @@ public static class CliApplication
                 EnableDefaultExceptionHandler = false,
             });
         }
-        catch (ProfileException excecao)
+        catch (Exception excecao) when (excecao is ProfileException or GitException)
         {
             erro.WriteLine($"Erro: {excecao.Message}");
             return 1;
