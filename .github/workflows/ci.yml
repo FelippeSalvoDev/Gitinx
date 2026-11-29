@@ -1,0 +1,74 @@
+name: Validação
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: Build, testes e publicação (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Restaurar dependências
+        run: dotnet restore Gitinx.slnx --locked-mode
+      - name: Verificar formatação
+        run: dotnet format Gitinx.slnx --verify-no-changes --no-restore
+      - name: Compilar
+        run: dotnet build Gitinx.slnx -c Release --no-restore
+      - name: Executar testes
+        run: dotnet test Gitinx.slnx -c Release --no-build --logger trx --results-directory TestResults
+      - name: Publicar executável independente
+        run: dotnet publish Gitinx.Cli -c Release -p:PublishProfile=Standalone -r ${{ matrix.rid }}
+      - name: Verificar comando instalado fora da raiz do projeto
+        shell: pwsh
+        run: |
+          $publishDirectory = Join-Path $env:GITHUB_WORKSPACE 'artifacts/publish/${{ matrix.rid }}'
+          $env:PATH = "$publishDirectory$([IO.Path]::PathSeparator)$env:PATH"
+          Set-Location $env:RUNNER_TEMP
+          gnx --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gnx --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verificar execução sem .NET instalado
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --network none -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble /app/gnx --help
+          docker run --rm --network none -v "$PWD/artifacts/publish/linux-x64:/app:ro" -w /tmp mcr.microsoft.com/dotnet/runtime-deps:10.0-noble /app/gnx --version
+      - name: Compactar executável
+        shell: pwsh
+        run: |
+          $publishDirectory = 'artifacts/publish/${{ matrix.rid }}'
+          if ($IsWindows) {
+            Compress-Archive -LiteralPath (Join-Path $publishDirectory 'gnx.exe') -DestinationPath 'artifacts/gnx-${{ matrix.rid }}.zip'
+          } else {
+            tar -czf 'artifacts/gnx-${{ matrix.rid }}.tar.gz' -C $publishDirectory gnx
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Salvar executável
+        uses: actions/upload-artifact@v7
+        with:
+          name: gnx-${{ matrix.rid }}
+          path: artifacts/gnx-${{ matrix.rid }}.*
+      - name: Salvar resultados dos testes
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: testes-${{ matrix.os }}
+          path: TestResults/*.trx

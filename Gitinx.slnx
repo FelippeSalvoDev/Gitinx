@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Gitinx.Cli/Gitinx.Cli.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/Gitinx.Cli.Tests/Gitinx.Cli.Tests.csproj" />
+  </Folder>
+</Solution>

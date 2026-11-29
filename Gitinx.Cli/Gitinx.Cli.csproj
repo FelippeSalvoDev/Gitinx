@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>gnx</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <Version>0.1.0</Version>
+    <Authors>Felippe Salvo</Authors>
+    <Description>CLI para alternar a autoria dos commits do Git entre perfis nomeados.</Description>
+    <RepositoryUrl>https://github.com/FelippeSalvoDev/Gitinx.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.12" />
+  </ItemGroup>
+</Project>
