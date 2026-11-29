@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+
+jobs:
+  validar-versao:
+    name: Validar tag e versão
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Conferir versão e origem da tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $versao = dotnet msbuild Gitinx.Cli/Gitinx.Cli.csproj -getProperty:Version -nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Não foi possível consultar a versão do projeto.' }
+          $tagEsperada = 'v' + ($versao | Out-String).Trim()
+          if ($env:RELEASE_TAG -cne $tagEsperada) {
+            throw "A tag deve ser '$tagEsperada', correspondente à versão do projeto."
+          }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw 'A release deve apontar para um commit que já está na main.'
+          }
+
+  compilar:
+    name: Validar e gerar executáveis
+    needs: validar-versao
+    uses: ./.github/workflows/ci.yml
+
+  publicar:
+    name: Publicar release
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Baixar os arquivos gerados nesta execução
+        uses: actions/download-artifact@v8
+        with:
+          pattern: gnx-*
+          merge-multiple: true
+          path: artifacts/release
+      - name: Gerar checksums dos arquivos
+        working-directory: artifacts/release
+        run: |
+          test -s gnx-win-x64.zip
+          test -s gnx-linux-x64.tar.gz
+          sha256sum gnx-win-x64.zip gnx-linux-x64.tar.gz > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Criar e publicar release com os anexos
+        working-directory: artifacts/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          parametros=(--repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Gitinx $RELEASE_TAG")
+          versao_sem_metadados="${RELEASE_TAG%%+*}"
+          if [[ "$versao_sem_metadados" == *-* ]]; then
+            parametros+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" "${parametros[@]}" gnx-win-x64.zip gnx-linux-x64.tar.gz SHA256SUMS.txt
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
